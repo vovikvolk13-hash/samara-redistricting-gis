@@ -1,0 +1,160 @@
+/* ==========================================================================
+   Официальный печатный стиль (Print / PDF):
+   «Проект схемы одномандатных избирательных округов и заключение аудита»
+   ========================================================================== */
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm 12mm 14mm 12mm;
+  }
+
+  html, body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 10.5pt !important;
+    line-height: 1.38 !important;
+  }
+
+  /* Скрываем интерактивный интерфейс при печати */
+  .app-header,
+  .workspace,
+  .modal-backdrop,
+  .toast-stack {
+    display: none !important;
+  }
+
+  /* Показываем сформированный официальный отчет */
+  .print-report {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  .print-doc-header {
+    border-bottom: 2px solid #0f172a;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }
+
+  .print-doc-kicker {
+    font-size: 9pt;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #334155;
+    margin-bottom: 4px;
+  }
+
+  .print-doc-title {
+    font-size: 15pt;
+    font-weight: 700;
+    margin: 0 0 6px 0;
+    color: #0f172a;
+  }
+
+  .print-doc-meta {
+    font-size: 9.5pt;
+    color: #334155;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .print-status-box {
+    border: 1.5px solid #0f172a;
+    border-radius: 4px;
+    padding: 8px 12px;
+    margin-bottom: 14px;
+    font-weight: 700;
+    font-size: 11pt;
+  }
+
+  .print-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .print-kpi-item {
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 6px 8px;
+  }
+
+  .print-kpi-label {
+    font-size: 8.5pt;
+    color: #475569;
+  }
+
+  .print-kpi-val {
+    font-size: 11pt;
+    font-weight: 700;
+  }
+
+  .print-map-svg-box {
+    border: 1px solid #94a3b8;
+    border-radius: 4px;
+    padding: 8px;
+    margin-bottom: 14px;
+    text-align: center;
+    page-break-inside: avoid;
+  }
+
+  .print-map-svg-box svg {
+    max-width: 100%;
+    height: auto;
+    max-height: 300px;
+  }
+
+  .print-section-title {
+    font-size: 12pt;
+    font-weight: 700;
+    margin: 14px 0 8px;
+    border-bottom: 1px solid #cbd5e1;
+    padding-bottom: 3px;
+  }
+
+  .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9pt;
+    margin-bottom: 14px;
+  }
+
+  .print-table th,
+  .print-table td {
+    border: 1px solid #64748b;
+    padding: 5px 6px;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .print-table th {
+    background: #f1f5f9 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    font-weight: 700;
+  }
+
+  .print-table tr {
+    page-break-inside: avoid;
+  }
+
+  .print-legal-box {
+    border: 1px solid #64748b;
+    padding: 10px 12px;
+    border-radius: 4px;
+    font-size: 9.5pt;
+    line-height: 1.45;
+  }
+
+  .print-signatures {
+    margin-top: 22px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 9.5pt;
+    page-break-inside: avoid;
+  }
+}

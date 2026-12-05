@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ГИС «Избирательные округа Самарской области» — Контроль ст. 18 ФЗ № 67-ФЗ</title>
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';"
+  />
+
+  <!-- Стили приложения и печатного заключения -->
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/print.css" />
+</head>
+<body>
+  <!-- Шапка ГИС-сервиса -->
+  <header class="app-header">
+    <div class="brand-block">
+      <div class="brand-emblem" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+          <line x1="9" y1="3" x2="9" y2="18"></line>
+          <line x1="15" y1="6" x2="15" y2="21"></line>
+        </svg>
+      </div>
+      <div class="brand-titles">
+        <h1 class="brand-title">ГИС «Нарезка одномандатных избирательных округов» — Самарская область</h1>
+        <p class="brand-subtitle">Алгоритмическое проектирование схемы округов и правовой аудит по ст. 18 ФЗ № 67-ФЗ</p>
+      </div>
+    </div>
+
+    <div class="header-kpi-bar">
+      <div class="kpi-pill">
+        <span class="kpi-pill-label">Территории</span>
+        <span class="kpi-pill-val num" id="hdrTerritoriesCount">—</span>
+      </div>
+      <div class="kpi-pill">
+        <span class="kpi-pill-label">Избиратели</span>
+        <span class="kpi-pill-val num" id="hdrTotalVoters">—</span>
+      </div>
+      <div class="kpi-pill">
+        <span class="kpi-pill-label">Средняя норма (СНП)</span>
+        <span class="kpi-pill-val num" id="hdrNormVoters">—</span>
+      </div>
+      <button type="button" class="header-status-badge" id="hdrLegalBadge" title="Перейти во вкладку правового аудита">
+        <span>Правовой статус: не рассчитан</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Основная рабочая область -->
+  <main class="workspace" id="workspace">
+    <!-- Сворачиваемая левая панель управления -->
+    <aside class="sidebar" id="sidebar">
+      <nav class="tabs-nav" role="tablist" aria-label="Разделы ГИС-инструмента">
+        <button type="button" class="tab-btn active" data-tab="tab-data" role="tab" aria-selected="true">
+          <span>1. Карта и данные</span>
+          <span class="tab-badge num" id="badgeUnitsCount">0</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="tab-algo" role="tab" aria-selected="false">
+          <span>2. Нарезка</span>
+          <span class="tab-badge num" id="badgeKCount">5</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="tab-audit" role="tab" aria-selected="false">
+          <span>3. Правовой аудит</span>
+          <span class="tab-badge" id="badgeAuditState">—</span>
+        </button>
+      </nav>
+
+      <!-- ================= ВКЛАДКА 1: КАРТА И ДАННЫЕ ================= -->
+      <section class="tab-panel active" id="tab-data" role="tabpanel">
+        <!-- Блок 1.1: Источник административных границ OSM -->
+        <div class="panel-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Административные границы (OpenStreetMap)</h2>
+              <p class="card-subtitle" id="osmCacheStatusText">Проверка локального кеша границ…</p>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="overpassEndpointSelect">
+              <span>Сервер Overpass API:</span>
+            </label>
+            <select id="overpassEndpointSelect" class="form-select"></select>
+          </div>
+
+          <div class="btn-row" style="margin-bottom: 8px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btnRefreshOsm" title="Загрузить актуальные границы RU-SAM из Overpass API">
+              ↻ Обновить из OSM
+            </button>
+            <button type="button" class="btn btn-sm" id="btnUploadGeoJson" title="Загрузить произвольный файл GeoJSON (любой регион РФ)">
+              📂 Загрузить свой GeoJSON
+            </button>
+            <input type="file" id="fileInputGeoJson" accept=".geojson,.json,application/geo+json,application/json" hidden />
+            <button type="button" class="btn btn-sm" id="btnDownloadBaseGeoJson" title="Сохранить текущую базовую карту с численностью на диск">
+              ⬇ Скачать базовую карту GeoJSON
+            </button>
+            <button type="button" class="btn btn-soft btn-sm" id="btnLoadOfflineSnapshot" title="Восстановить эталонные границы OSM Самарской области без сети">
+              ⚡ Снимок OSM (офлайн)
+            </button>
+          </div>
+
+          <!-- Критически важный переключатель детализации городов -->
+          <label class="switch-card" for="chkSplitCities">
+            <input type="checkbox" id="chkSplitCities" checked />
+            <span>
+              <span class="switch-card-title">Разделить крупные города (Самара, Тольятти) на внутригородские районы (admin_level=&quot;9&quot;)</span>
+              <span class="switch-card-desc">Обязательно для соблюдения нормы ±10% (ст. 18 ФЗ № 67-ФЗ): заменяет единые полигоны Самары и Тольятти на 9 и 3 внутригородских района из OSM.</span>
+            </span>
+          </label>
+
+          <div id="sectorSubdivisionNotice" class="alert-box alert-info" style="display:none; margin-top:8px;">
+            Активно геометрическое разбиение сверхкрупных районов на избирательные сектора.
+            <button type="button" class="btn btn-sm" id="btnRestoreOriginalPolygons" style="margin-top:6px;">
+              Вернуть целые административные районы
+            </button>
+          </div>
+        </div>
+
+        <!-- Блок 1.2: Численность избирателей по территориям -->
+        <div class="panel-card" style="display:flex; flex-direction:column; flex:1; min-height:320px;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Численность избирателей по территориям</h2>
+              <p class="card-subtitle">Ввод в таблице, по клику на карте или массовым импортом</p>
+            </div>
+          </div>
+
+          <div class="btn-row" style="margin-bottom: 9px;">
+            <button type="button" class="btn btn-success btn-sm" id="btnFillDemoVoters">
+              ✦ Заполнить ориентировочными данными (демо-набор)
+            </button>
+            <button type="button" class="btn btn-soft btn-sm" id="btnOpenCsvModal">
+              📋 Массовый импорт (CSV / Excel)
+            </button>
+            <button type="button" class="btn btn-sm" id="btnClearVoters" title="Обнулить численность избирателей">
+              Очистить
+            </button>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 8px;">
+            <input
+              type="search"
+              id="territorySearchInput"
+              class="search-input"
+              placeholder="Поиск территории по названию (например: Волжский, Самара, Сызрань)…"
+            />
+          </div>
+
+          <div class="territories-table-wrap" style="flex:1;">
+            <table class="data-table" aria-label="Список территорий и численность избирателей">
+              <thead>
+                <tr>
+                  <th>Территория (клик — на карте)</th>
+                  <th style="width:104px; text-align:right;">Избиратели</th>
+                  <th style="width:52px; text-align:center;" title="Труднодоступная или отдаленная местность — допуск отклонения до ±30% (пп. «а» п. 4 ст. 18 ФЗ № 67-ФЗ)">±30%</th>
+                </tr>
+              </thead>
+              <tbody id="territoriesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= ВКЛАДКА 2: НАРЕЗКА ================= -->
+      <section class="tab-panel" id="tab-algo" role="tabpanel">
+        <!-- Параметры алгоритма -->
+        <div class="panel-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Параметры формирования округов</h2>
+              <p class="card-subtitle">Настройки ограничений ст. 18 ФЗ № 67-ФЗ и геометрии</p>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inputDistrictsK">
+              <span>Количество одномандатных округов (K):</span>
+              <strong class="num" id="lblKNormPreview">СНП: —</strong>
+            </label>
+            <input type="number" id="inputDistrictsK" class="form-control" min="2" max="35" step="1" value="5" />
+            <div class="preset-chips">
+              <button type="button" class="chip-btn active" data-k-preset="5">K = 5 (Госдума РФ)</button>
+              <button type="button" class="chip-btn" data-k-preset="6">K = 6</button>
+              <button type="button" class="chip-btn" data-k-preset="8">K = 8</button>
+              <button type="button" class="chip-btn" data-k-preset="25">K = 25 (Губернская Дума)</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inputMaxDevPct">
+              <span>Макс. допустимое отклонение от нормы (пп. «а» п. 4 ст. 18):</span>
+              <strong class="num"><span id="lblMaxDevVal">10</span>%</strong>
+            </label>
+            <input type="range" id="inputMaxDevPct" min="3" max="20" step="1" value="10" />
+            <label style="display:flex; align-items:center; gap:7px; font-size:11.5px; margin-top:4px; cursor:pointer;">
+              <input type="checkbox" id="chkAllowRemote30" checked />
+              <span>Применять допуск ±30% для отмеченных труднодоступных/отдаленных территорий</span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inputMinPP">
+              <span>Мин. порог компактности Полсби — Поппера (PP):</span>
+              <strong class="num" id="lblMinPPVal">0.25</strong>
+            </label>
+            <input type="range" id="inputMinPP" min="0.10" max="0.55" step="0.01" value="0.25" />
+            <div class="form-hint">PP = 4π·S / P² (1.0 — круг; 0.25–0.35 — ориентир для реальных речных/административных границ)</div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="selectMultiStarts">
+              <span>Глубина мультистарт-оптимизации (Simulated Annealing):</span>
+            </label>
+            <select id="selectMultiStarts" class="form-select">
+              <option value="3">Быстрая (3 независимых запуска × 1 800 итераций)</option>
+              <option value="5" selected>Стандартная (5 независимых запусков × 2 600 итераций)</option>
+              <option value="8">Усиленная (8 независимых запусков × 3 500 итераций)</option>
+            </select>
+          </div>
+
+          <!-- Блок Pre-check математической выполнимости -->
+          <div id="preCheckBox" class="alert-box alert-info" style="margin-bottom: 10px;">
+            Проверка математической выполнимости…
+          </div>
+
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary btn-lg" id="btnRunAlgorithm">
+              ▶ Запустить автоматическую нарезку округов
+            </button>
+            <button type="button" class="btn btn-danger btn-lg" id="btnCancelAlgorithm" style="display:none;">
+              ■ Остановить выполнение
+            </button>
+          </div>
+
+          <!-- Прогресс-бар и журнал фаз алгоритма -->
+          <div class="progress-container" id="algoProgressWrap" style="display:none;">
+            <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:4px;">
+              <span id="algoStageText">Подготовка графа…</span>
+              <strong class="num" id="algoPercentText">0%</strong>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="algoProgressBar"></div>
+            </div>
+          </div>
+
+          <div class="algo-log" id="algoLogBox" aria-live="polite">
+            <div class="algo-log-entry">Журнал алгоритмического ядра готов к работе.</div>
+          </div>
+        </div>
+
+        <!-- Блок ручной доводки комиссией -->
+        <div class="panel-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Ручная доводка комиссией (инструмент «Кисть»)</h2>
+              <p class="card-subtitle">Корректировка с учетом русла р. Волги и транспортной связности</p>
+            </div>
+          </div>
+
+          <label class="switch-card" for="chkManualBrushMode" style="margin-top:0;">
+            <input type="checkbox" id="chkManualBrushMode" />
+            <span>
+              <span class="switch-card-title">Включить режим переноса территорий кликом по карте</span>
+              <span class="switch-card-desc">Выберите целевой округ-кисть ниже и кликайте по полигонам на карте — границы округов и правовой аудит пересчитаются мгновенно.</span>
+            </span>
+          </label>
+
+          <div id="brushPaletteContainer" style="margin-top:10px;">
+            <div class="form-hint">Сначала запустите автоматическую нарезку или выберите номер округа-кисти:</div>
+            <div class="brush-grid" id="brushSwatches"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= ВКЛАДКА 3: ПРАВОВОЙ АУДИТ И ЭКСПОРТ ================= -->
+      <section class="tab-panel" id="tab-audit" role="tabpanel">
+        <!-- Итоговый баннер соответствия ст. 18 ФЗ № 67-ФЗ -->
+        <div class="audit-banner banner-neutral" id="auditMainBanner">
+          <span id="auditBannerTitle">Схема избирательных округов еще не сформирована</span>
+          <span id="auditBannerSub" style="font-size:11.5px; font-weight:600;">Запустите нарезку во вкладке «2. Нарезка»</span>
+        </div>
+
+        <!-- Сводные метрики -->
+        <div class="metrics-summary-grid">
+          <div class="metric-tile">
+            <div class="metric-tile-label">Средняя норма (СНП)</div>
+            <div class="metric-tile-value num" id="audNormVal">—</div>
+          </div>
+          <div class="metric-tile">
+            <div class="metric-tile-label">Коридор нормы (±<span id="audTolLabel">10</span>%)</div>
+            <div class="metric-tile-value num" id="audCorridorVal" style="font-size:13px;">—</div>
+          </div>
+          <div class="metric-tile">
+            <div class="metric-tile-label">Макс. отклонение</div>
+            <div class="metric-tile-value num" id="audMaxDevVal">—</div>
+          </div>
+          <div class="metric-tile">
+            <div class="metric-tile-label">Средняя компактность PP</div>
+            <div class="metric-tile-value num" id="audAvgPPVal">—</div>
+          </div>
+        </div>
+
+        <!-- Экспорт готового результата -->
+        <div class="panel-card panel-card-subtle">
+          <div class="card-header" style="margin-bottom:8px;">
+            <h2 class="card-title">Экспорт схемы и официального заключения</h2>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary btn-sm" id="btnExportDistrictsGeoJson">
+              🗺 Скачать схему округов (GeoJSON)
+            </button>
+            <button type="button" class="btn btn-success btn-sm" id="btnExportAuditCsv">
+              📊 Скачать таблицу (CSV для Excel)
+            </button>
+            <button type="button" class="btn btn-sm" id="btnPrintOfficialReport">
+              🖨 Печать / PDF «Проект схемы и заключение»
+            </button>
+          </div>
+        </div>
+
+        <!-- Интерактивная ведомость округов -->
+        <div class="panel-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Ведомость сформированных округов</h2>
+              <p class="card-subtitle">Нажмите на строку округа, чтобы сфокусировать на нем карту</p>
+            </div>
+          </div>
+
+          <div>
+            <table class="data-table audit-table" aria-label="Таблица правового аудита округов">
+              <thead>
+                <tr>
+                  <th style="width:40%;">Округ и состав</th>
+                  <th style="width:23%; text-align:right;">Избиратели</th>
+                  <th style="width:16%;">Связн.</th>
+                  <th style="width:21%; text-align:right;">S / P / PP</th>
+                </tr>
+              </thead>
+              <tbody id="auditDistrictsTableBody">
+                <tr>
+                  <td colspan="4" style="text-align:center; color:#64748b; padding:18px;">
+                    Нет сформированных округов. Перейдите во вкладку «2. Нарезка».
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Текстовая правовая справка -->
+        <div class="legal-opinion-box" id="legalOpinionContainer">
+          <h4>Правовая справка (ст. 18 ФЗ № 67-ФЗ)</h4>
+          <p style="margin:0; color:#64748b;">
+            После автоматической нарезки или ручного распределения территорий здесь автоматически формируется мотивированное правовое заключение со ссылками на пункты ст. 18 Федерального закона № 67-ФЗ.
+          </p>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Полноэкранная интерактивная карта OpenStreetMap -->
+    <div class="map-pane-wrap">
+      <!-- Кнопка сворачивания / разворачивания панели (внутри области карты — без перекрытий) -->
+      <button type="button" class="sidebar-toggle-btn" id="btnToggleSidebar" title="Свернуть или развернуть рабочую панель">
+        <span id="sidebarToggleIcon">◀</span>
+        <span id="sidebarToggleLabel">Панель</span>
+      </button>
+
+      <div id="map" role="application" aria-label="Интерактивная карта избирательных округов Самарской области"></div>
+
+      <!-- Плавающие элементы управления слоями и быстрой кистью поверх карты -->
+      <div class="map-floating-bar">
+        <div class="map-floating-card" style="display:flex; align-items:center; gap:10px; font-size:12px;">
+          <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+            <input type="checkbox" id="chkShowMergedBorders" checked />
+            <span>Контуры округов</span>
+          </label>
+          <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+            <input type="checkbox" id="chkShowCentroidBadges" checked />
+            <span>Номера</span>
+          </label>
+          <button type="button" class="btn btn-sm" id="btnFitRegionBounds" title="Показать всю Самарскую область">
+            ⌖ Весь регион
+          </button>
+        </div>
+
+        <!-- Индикатор активного режима «Ручная доводка комиссией» поверх карты -->
+        <div class="map-floating-card" id="floatingBrushBanner" style="display:none; border-color:#2563eb; background:#eff6ff;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+            <strong style="color:#1e3a8a; font-size:12px;">🖌 Режим «Ручная доводка комиссией»</strong>
+            <button type="button" class="btn btn-sm" id="btnExitBrushFloating">Выкл.</button>
+          </div>
+          <div style="font-size:11.5px; color:#334155; margin-bottom:6px;">
+            Кликните по полигону на карте для переноса в выбранный округ:
+          </div>
+          <div class="brush-grid" id="floatingBrushSwatches" style="margin-top:0;"></div>
+        </div>
+      </div>
+
+      <!-- Легенда округов -->
+      <div class="map-legend" id="mapLegend" style="display:none;">
+        <div class="legend-title">Одномандатные округа</div>
+        <div id="mapLegendItems"></div>
+      </div>
+
+      <!-- Оверлей загрузки / сетевой ошибки Overpass API -->
+      <div class="map-loading-overlay" id="mapLoadingOverlay">
+        <div class="loading-dialog">
+          <div class="spinner" id="loadingSpinner"></div>
+          <h3 style="margin:0 0 8px; font-size:15px;" id="loadingTitle">Загрузка границ Самарской области…</h3>
+          <p style="margin:0 0 14px; font-size:12.5px; color:#475569;" id="loadingMessage">
+            Выполняется запрос к публичному серверу OpenStreetMap Overpass API и построение графа смежности полигонов.
+          </p>
+          <div class="btn-row" id="loadingErrorActions" style="display:none; justify-content:center;">
+            <button type="button" class="btn btn-primary btn-sm" id="btnRetryMirror">
+              ↻ Повторить через резервный сервер
+            </button>
+            <button type="button" class="btn btn-success btn-sm" id="btnUseEmbeddedFallback">
+              ⚡ Загрузить автономный снимок OSM
+            </button>
+            <button type="button" class="btn btn-sm" id="btnOverlayUploadGeoJson">
+              📂 Загрузить GeoJSON с диска
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Модальное окно массового импорта численности избирателей (CSV / вставка из Excel) -->
+  <div class="modal-backdrop" id="csvImportModal" role="dialog" aria-modal="true" aria-labelledby="csvModalTitle">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3 id="csvModalTitle">Массовый импорт численности избирателей (CSV / Excel)</h3>
+        <button type="button" class="btn btn-sm" id="btnCloseCsvModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin-top:0; font-size:12.5px; color:#334155;">
+          Вставьте скопированные столбцы прямо из Excel / Google Таблиц или текст в формате
+          <code>Название территории; Численность</code> (поддерживаются разделители <code>;</code>, <code>Tab</code>, <code>,</code>).
+          Система автоматически выполнит нечеткое сопоставление без учета регистра и слов «муниципальный район / городской округ».
+        </p>
+
+        <div class="btn-row" style="margin-bottom:10px;">
+          <button type="button" class="btn btn-sm" id="btnPickCsvFile">📄 Выбрать файл .csv / .txt</button>
+          <input type="file" id="fileInputCsv" accept=".csv,.tsv,.txt" hidden />
+          <button type="button" class="btn btn-soft btn-sm" id="btnInsertSampleCsv">Подставить пример таблицы</button>
+        </div>
+
+        <textarea
+          id="csvPasteTextarea"
+          class="import-textarea"
+          placeholder="Волжский район; 86500&#10;Сызрань; 131400&#10;Самара — Промышленный; 207400&#10;Тольятти — Автозаводский; 311800"
+        ></textarea>
+
+        <div id="csvImportResultBox" class="alert-box alert-info" style="display:none; margin-top:10px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="btnCancelCsvModal">Закрыть</button>
+        <button type="button" class="btn btn-primary" id="btnApplyCsvImport">Применить и сопоставить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Скрытый контейнер официального отчета для печати / сохранения в PDF -->
+  <section class="print-report" id="printReportContainer" aria-hidden="true"></section>
+
+  <!-- Контейнер всплывающих уведомлений -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <!-- Подключение внешних ГИС-библиотек через надежные CDN с резервированием -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    onerror="document.write('<script src=&quot;https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js&quot;><\/script>')"
+  ></script>
+  <script
+    src="https://unpkg.com/osmtogeojson@3.0.0-beta.5/osmtogeojson.js"
+    onerror="document.write('<script src=&quot;https://cdn.jsdelivr.net/npm/osmtogeojson@3.0.0-beta.5/osmtogeojson.js&quot;><\/script>')"
+  ></script>
+  <script
+    src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"
+    onerror="document.write('<script src=&quot;https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js&quot;><\/script>')"
+  ></script>
+
+  <!-- Модули приложения -->
+  <script src="js/config-data.js"></script>
+  <script src="js/samara-osm-backup.js"></script>
+  <script src="js/osm-loader.js"></script>
+  <script src="js/geo-graph.js"></script>
+  <script src="js/legal-audit.js"></script>
+  <script src="js/redistricting-engine.js"></script>
+  <script src="js/export-service.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
